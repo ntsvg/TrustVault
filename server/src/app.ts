@@ -1,6 +1,8 @@
 // Builds the Express app without listening, so tests can drive it with Supertest.
 import express from "express";
 import helmet from "helmet";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import type { Env } from "./config/env.js";
 import type { Db } from "./db/prisma.js";
 import { createAuthRouter } from "./auth/routes.js";
@@ -34,6 +36,8 @@ export function createApp({
   pdf?: PdfRenderer;
   auditServices?: AuditServices;
 }) {
+  const __filename = fileURLToPath(import.meta.url);
+  const __dirname = path.dirname(__filename);
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", env.TRUST_PROXY);
@@ -78,6 +82,7 @@ export function createApp({
   app.use("/api/documents/:id", createSharingRouter(ctx), createContentRouter(ctx));
   app.use("/api/admin", createAdminRouter(ctx));
 
+app.use(express.static(path.resolve(__dirname, "../../web/dist")));
   app.use(notFound);
   app.use(errorHandler);
   return app;

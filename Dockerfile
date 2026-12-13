@@ -27,6 +27,7 @@ COPY server/package.json server/package.json
 COPY web/package.json web/package.json
 RUN npm ci --omit=dev -w server && npm cache clean --force
 COPY --from=build /app/server/dist server/dist
+COPY --from=build /app/web/dist web/dist
 USER node
 WORKDIR /app/server
 EXPOSE 3000
@@ -42,3 +43,4 @@ COPY --from=build /app/web/dist /srv
 # Caddy admin API listens on localhost only inside the container; it answering means Caddy is up and the config loaded.
 HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
   CMD wget -q --spider http://127.0.0.1:2019/config/ || exit 1
+FROM api AS render
