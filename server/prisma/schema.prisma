@@ -1,0 +1,200 @@
+// TrustVault data model. Rules Prisma cannot express (checks, triggers, grants)
+// live in migrations/20261209000100_security_hardening/migration.sql.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+// The connection URL lives in prisma.config.ts (Prisma 7).
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum AccessLevel {
+  VIEW
+  DOWNLOAD
+}
+
+enum DocumentStatus {
+  ACTIVE
+  DELETED
+}
+
+enum AuditOutcome {
+  SUCCESS
+  DENIED
+  FAILED
+  NOOP
+}
+
+enum AuditAction {
+  USER_REGISTERED
+  LOGIN
+  LOGOUT
+  USER_STATUS_CHANGED
+  ADMIN_ROLE_GRANTED
+  DOCUMENT_UPLOADED
+  DOCUMENT_VIEWED
+  DOCUMENT_DOWNLOADED
+  DOCUMENT_DELETED
+  SHARE_SET
+  SHARE_REVOKED
+  DOCUMENT_ADMIN_ADDED
+  DOCUMENT_ADMIN_REMOVED
+  AUDIT_VERIFIED
+  AUDIT_ANCHORED
+  DOCUMENT_METADATA_READ
+  AUDIT_READ
+}
+
+model User {
+  id           String     @id @default(uuid()) @db.Uuid
+  email        String     @unique
+  displayName  String
+  passwordHash String
+  role         Role       @default(USER)
+  status       UserStatus @default(ACTIVE)
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+
+  sessions     Session[]
+  documents    Document[]
+  received     Permission[]    @relation("recipient")
+  granted      Permission[]    @relation("grantor")
+  adminFor     DocumentAdmin[]
+  viewSessions ViewSession[]
+
+  @@map("users")
+}
+
+model Session {
+  id         String   @id @default(uuid()) @db.Uuid
+  // SHA-256 of the cookie value. The token itself is never stored.
+  tokenHash  String   @unique
+  userId     String   @db.Uuid
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  lastSeenAt DateTime @default(now()) @db.Timestamptz(3)
+  expiresAt  DateTime @db.Timestamptz(3)
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  viewSessions ViewSession[]
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model Document {
+  id           String         @id @default(uuid()) @db.Uuid
+  ownerId      String         @db.Uuid
+  originalName String
+  mimeType     String
+  sizeBytes    Int
+  pageCount    Int
+  sha256       String
+  storageKey   String         @unique
+  status       DocumentStatus @default(ACTIVE)
+  createdAt    DateTime       @default(now()) @db.Timestamptz(3)
+  deletedAt    DateTime?      @db.Timestamptz(3)
+  purgedAt     DateTime?      @db.Timestamptz(3)
+
+  owner        User            @relation(fields: [ownerId], references: [id])
+  permissions  Permission[]
+  admins       DocumentAdmin[]
+  viewSessions ViewSession[]
+
+  @@index([ownerId, status])
+  @@index([status, purgedAt])
+  @@map("documents")
+}
+
+model Permission {
+  id          String      @id @default(uuid()) @db.Uuid
+  documentId  String      @db.Uuid
+  userId      String      @db.Uuid
+  level       AccessLevel
+  grantedById String      @db.Uuid
+  grantedAt   DateTime    @default(now()) @db.Timestamptz(3)
+  revokedAt   DateTime?   @db.Timestamptz(3)
+
+  document  Document @relation(fields: [documentId], references: [id])
+  user      User     @relation("recipient", fields: [userId], references: [id])
+  grantedBy User     @relation("grantor", fields: [grantedById], references: [id])
+
+  @@unique([documentId, userId])
+  @@index([userId, revokedAt])
+  @@index([grantedById])
+  @@map("permissions")
+}
+
+model DocumentAdmin {
+  documentId String    @db.Uuid
+  adminId    String    @db.Uuid
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  revokedAt  DateTime? @db.Timestamptz(3)
+
+  document Document @relation(fields: [documentId], references: [id])
+  admin    User     @relation(fields: [adminId], references: [id])
+
+  @@id([documentId, adminId])
+  @@index([adminId])
+  @@map("document_admins")
+}
+
+// Groups page requests under one audited view. It grants nothing by itself:
+// every page request rechecks current authorization.
+model ViewSession {
+  id         String   @id @default(uuid()) @db.Uuid
+  documentId String   @db.Uuid
+  userId     String   @db.Uuid
+  sessionId  String   @db.Uuid
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  expiresAt  DateTime @db.Timestamptz(3)
+
+  document Document @relation(fields: [documentId], references: [id])
+  user     User     @relation(fields: [userId], references: [id])
+  session  Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@index([documentId])
+  @@index([expiresAt])
+  @@map("view_sessions")
+}
+
+// No foreign keys: audit rows must not depend on other rows.
+model AuditEntry {
+  seq          BigInt       @id
+  occurredAt   DateTime     @db.Timestamptz(3)
+  actorId      String?      @db.Uuid
+  action       AuditAction
+  outcome      AuditOutcome
+  documentId   String?      @db.Uuid
+  targetUserId String?      @db.Uuid
+  ip           String?
+  metadata     Json
+  keyId        String
+  prevHash     String
+  hash         String       @unique
+
+  @@index([documentId, seq])
+  @@index([actorId, seq])
+  @@map("audit_entry")
+}
+
+model AuditHead {
+  id   Int    @id @default(1)
+  seq  BigInt
+  hash String
+
+  @@map("audit_head")
+}

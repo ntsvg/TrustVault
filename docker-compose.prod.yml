@@ -1,0 +1,101 @@
+# Production stack: Caddy (HTTPS) -> api -> PostgreSQL. Only Caddy publishes ports; the database is on an internal network.
+# Usage (see DEPLOYMENT.md):
+#   cp .env.production.example .env.production   # then fill in every value
+#   docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+name: trustvault
+
+x-api-env: &api-env
+    NODE_ENV: production
+    PORT: "3000"
+    APP_ORIGIN: https://${SITE_ADDRESS:?set in .env.production}
+    TRUST_PROXY: "1" # exactly one proxy (Caddy) sits in front
+    DATABASE_URL: postgresql://trustvault_app:${APP_DB_PASSWORD:?}@db:5432/trustvault
+    CSRF_SECRET: ${CSRF_SECRET:?}
+    AUDIT_HMAC_KEY: ${AUDIT_HMAC_KEY:?}
+    AUDIT_KEY_ID: ${AUDIT_KEY_ID:-k1}
+    STORAGE_DRIVER: supabase
+    SUPABASE_URL: ${SUPABASE_URL:?}
+    SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY:?}
+    SUPABASE_BUCKET: ${SUPABASE_BUCKET:?}
+    ANCHOR_DRIVER: supabase
+    SUPABASE_ANCHOR_BUCKET: ${SUPABASE_ANCHOR_BUCKET:?}
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?set in .env.production}
+      OWNER_DB_PASSWORD: ${OWNER_DB_PASSWORD:?set in .env.production}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set in .env.production}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres-init-prod:/docker-entrypoint-initdb.d:ro
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  # One-shot: applies pending migrations as the OWNER role, then exits. The api waits for it to succeed.
+  migrate:
+    build: { context: ., target: tools }
+    restart: "no"
+    environment:
+      MIGRATION_DATABASE_URL: postgresql://trustvault_owner:${OWNER_DB_PASSWORD:?}@db:5432/trustvault
+    depends_on:
+      db: { condition: service_healthy }
+    networks: [internal]
+
+  api:
+    build: { context: ., target: api }
+    restart: unless-stopped
+    environment: *api-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    # backend: reaches the database. edge: lets it reach Supabase on the internet and lets Caddy reach it.
+    networks: [internal, edge]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # Operator commands (not started by `up`). Example:
+  #   docker compose --env-file .env.production -f docker-compose.prod.yml --profile tools run --rm admin-cli \
+  #     npx tsx scripts/manage-user.ts promote you@example.com
+  admin-cli:
+    build: { context: ., target: tools }
+    profiles: [tools]
+    restart: "no"
+    environment:
+      <<: *api-env
+      MIGRATION_DATABASE_URL: postgresql://trustvault_owner:${OWNER_DB_PASSWORD:?}@db:5432/trustvault
+    depends_on:
+      db: { condition: service_healthy }
+    networks: [internal, edge]
+
+  web:
+    build: { context: ., target: web }
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?}
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      api: { condition: service_healthy }
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [edge]
+
+networks:
+  internal:
+    internal: true # no route to the internet: the database cannot be reached from outside, and cannot call out
+  edge: {}
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

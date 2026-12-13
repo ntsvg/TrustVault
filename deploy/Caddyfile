@@ -1,0 +1,30 @@
+# Caddy obtains and renews the HTTPS certificate automatically for SITE_ADDRESS (a real DNS name that
+# points at this host, with ports 80 and 443 open). For a local trial, SITE_ADDRESS=localhost uses Caddy's local CA.
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		# Same policy as web/vite.config.ts (preview.headers). No inline scripts or styles are used by the app.
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+		-Server
+	}
+
+	# One origin for everything: no CORS is needed, and APP_ORIGIN is exactly https://$SITE_ADDRESS.
+	handle /api/* {
+		reverse_proxy api:3000
+	}
+
+	handle {
+		root * /srv
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		header /index.html Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

@@ -1,0 +1,136 @@
+@import "tailwindcss";
+
+/* ---------- TrustVault design tokens: midnight navy, electric blue, restrained violet ---------- */
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+
+  --color-page: #050816;
+  --color-surface: #0b1226;
+  --color-surface-2: #10193a;
+  --color-line: #1c2750;
+
+  --color-navy-950: #050816;
+  --color-navy-900: #0a1024;
+  --color-navy-800: #111a38;
+  --color-navy-700: #1a2750;
+
+  --color-brand-50: #eaf2ff;
+  --color-brand-300: #9cc0ff;
+  --color-brand-400: #6aa2ff;
+  --color-brand-500: #3d82f6;
+  --color-brand-600: #2f6df0;
+  --color-brand-700: #2557c8;
+  --color-violet-glow: #8b5cf6;
+
+  /* The neutral scale is inverted for a dark UI: slate-900 is the brightest text, slate-50 the deepest fill.
+     Every neutral class already used by the pages therefore reads correctly on the dark background. */
+  --color-slate-50: #0a1024;
+  --color-slate-100: #10193a;
+  --color-slate-200: #1c2750;
+  --color-slate-300: #2d3b6b;
+  --color-slate-400: #8593bb;
+  --color-slate-500: #97a4c8;
+  --color-slate-600: #b0bbd9;
+  --color-slate-700: #c8d0e6;
+  --color-slate-800: #dde3f3;
+  --color-slate-900: #f2f5fc;
+
+  --animate-float: float 14s linear infinite;
+  --animate-spin-slow: spin 60s linear infinite;
+  --animate-spin-slower: spin 90s linear infinite reverse;
+  --animate-pulse-ring: pulse-ring 5s ease-in-out infinite;
+  --animate-rise: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-sweep: sweep 14s ease-in-out infinite;
+}
+
+@keyframes float {
+  0% { transform: translate3d(0, 0, 0); opacity: 0; }
+  10% { opacity: var(--o, 0.7); }
+  90% { opacity: var(--o, 0.7); }
+  100% { transform: translate3d(var(--dx, 20px), -110vh, 0); opacity: 0; }
+}
+@keyframes pulse-ring {
+  0%, 100% { opacity: 0.35; transform: scale(1); }
+  50% { opacity: 0.7; transform: scale(1.03); }
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes sweep {
+  0%, 100% { transform: translateX(-12%) rotate(-8deg); opacity: 0.5; }
+  50% { transform: translateX(12%) rotate(-8deg); opacity: 0.9; }
+}
+
+html {
+  color-scheme: dark;
+}
+body {
+  @apply bg-page text-slate-800 antialiased;
+  font-feature-settings: "cv11", "ss01";
+  background-image:
+    radial-gradient(60rem 40rem at 85% -10%, rgb(61 130 246 / 0.12), transparent 60%),
+    radial-gradient(50rem 36rem at -10% 20%, rgb(139 92 246 / 0.09), transparent 60%);
+  background-attachment: fixed;
+}
+h1, h2, h3 {
+  letter-spacing: -0.015em;
+}
+::selection {
+  background: rgb(61 130 246 / 0.4);
+}
+
+/* Visible keyboard focus everywhere. */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-brand-400);
+  outline-offset: 2px;
+  border-radius: 0.5rem;
+}
+
+/* ---------- reusable surfaces ---------- */
+.glass {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.07), rgb(255 255 255 / 0.025));
+  border: 1px solid rgb(255 255 255 / 0.1);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.06) inset, 0 30px 80px -20px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(61 130 246 / 0.05);
+}
+.panel {
+  background: linear-gradient(180deg, rgb(17 26 58 / 0.7), rgb(11 18 38 / 0.9));
+  border: 1px solid var(--color-line);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 12px 40px -18px rgb(0 0 0 / 0.8);
+}
+.text-gradient {
+  background: linear-gradient(95deg, #ffffff 10%, #9cc0ff 55%, #b79cff 95%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.btn-glow {
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12) inset, 0 8px 28px -8px rgb(61 130 246 / 0.7);
+}
+.grid-lines {
+  background-image: linear-gradient(rgb(255 255 255 / 0.035) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / 0.035) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse at center, #000 20%, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse at center, #000 20%, transparent 75%);
+}
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-slate-300) transparent;
+}
+
+/* Document pages sit on a paper-like light card so the server-rendered watermark stays legible. */
+.page-stage {
+  background:
+    radial-gradient(40rem 24rem at 50% 0%, rgb(61 130 246 / 0.12), transparent 70%),
+    linear-gradient(180deg, #070c1d, #050816);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
